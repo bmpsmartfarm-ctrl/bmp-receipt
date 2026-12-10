@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BMP Smartfarm Receipt 80mm</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #f3f4f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Sarabun", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      color: #000;
+    }
+    .toolbar {
+      width: 100%;
+      max-width: 80mm;
+      margin-bottom: 12px;
+    }
+    .btn-print {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #15803d;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .receipt {
+      width: 80mm;
+      background: #fff;
+      padding: 4mm;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .center { text-align: center; }
+    .logo {
+      max-width: 48mm;
+      max-height: 22mm;
+      width: auto;
+      height: auto;
+      margin: 0 auto 6px;
+      display: block;
+      filter: contrast(1.15);
+      mix-blend-mode: multiply;
+    }
+    .shop-name { font-size: 16px; font-weight: 700; }
+    .status-badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 2px 10px;
+      border: 1.5px solid #000;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .divider { border-top: 1px dashed #000; margin: 8px 0; }
+    .divider-solid { border-top: 1px solid #000; margin: 8px 0; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .row-val { font-weight: 600; text-align: right; }
+    .item { margin-bottom: 6px; }
+    .item-name { font-weight: 600; }
+    .item-detail { display: flex; justify-content: space-between; font-size: 12px; }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .pay-section { margin-top: 6px; font-size: 13px; }
+    .qr-section { text-align: center; margin-top: 10px; }
+    .qr-section img { width: 38mm; height: 38mm; margin: 6px auto; display: block; }
+    .footer-note { text-align: center; font-size: 12px; margin-top: 8px; }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .toolbar { display: none; }
+      .receipt { width: 80mm; box-shadow: none; padding: 2mm; }
+      .logo { filter: grayscale(100%) contrast(1.25); }
+      @page { size: 80mm auto; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn-print" onclick="window.print()">สั่งพิมพ์ใบเสร็จ</button>
+  </div>
+
+  <div class="receipt">
+    <div class="center">
+      <img
+        id="logo-img"
+        src="logo_new.png"
+        alt="BMP Smartfarm"
+        class="logo"
+        data-fallbacks='["logo_bmp_clean.png","logo_bmp.png"]'
+      />
+      <div class="shop-name">BMP Smartfarm</div>
+      <div>ใบเสร็จรับเงิน / ใบส่งของ</div>
+      <div class="status-badge" id="status-badge">สถานะ: ชำระเงินแล้ว</div>
+    </div>
+
+    <div class="divider-solid"></div>
+    <div id="meta-section"></div>
+    <div class="divider"></div>
+    <div id="items-section"></div>
+    <div class="divider-solid"></div>
+
+    <div class="total-row">
+      <span>ยอดรวมสุทธิ</span>
+      <span id="total-amount">0.00 บาท</span>
+    </div>
+
+    <div class="pay-section" id="pay-section">
+      <div class="row">
+        <span>จำนวนเงินที่จ่าย:</span>
+        <span class="row-val" id="paid-amount">0.00 บาท</span>
+      </div>
+      <div class="row" id="balance-row">
+        <span id="balance-label">เงินทอน:</span>
+        <span class="row-val" id="balance-amount">0.00 บาท</span>
+      </div>
+    </div>
+
+    <div class="qr-section" id="qr-section" style="display: none;">
+      <div class="divider"></div>
+      <div>สแกนเพื่อชำระเงิน (QR Code)</div>
+      <img id="qr-image" src="" alt="Payment QR" />
+      <div id="qr-caption" style="font-size: 11px; color: #333;"></div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="footer-note">ขอบคุณที่อุดหนุน BMP Smartfarm</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const hasQuery = Array.from(params.keys()).length > 0;
+
+    const logoImg = document.getElementById("logo-img");
+    const fallbacks = JSON.parse(logoImg.dataset.fallbacks || "[]");
+    let fallbackIdx = 0;
+
+    logoImg.addEventListener("error", () => {
+      if (fallbackIdx < fallbacks.length) {
+        logoImg.src = fallbacks[fallbackIdx++];
+      } else {
+        logoImg.style.display = "none";
+      }
+    });
+
+    const customLogo = params.get("logoUrl");
+    if (customLogo) {
+      logoImg.src = customLogo;
+    }
+
+    const data = {
+      status: params.has("status") ? params.get("status") : (hasQuery ? "" : "ชำระเงินแล้ว"),
+      docNo: params.has("docNo") ? params.get("docNo") : (hasQuery ? "" : "INV-20261210-001"),
+      docDate: params.has("docDate") ? params.get("docDate") : (hasQuery ? "" : "10/12/2026 13:31"),
+      branch: params.has("branch") ? params.get("branch") : (hasQuery ? "" : "สาขาหลัก"),
+      staff: params.has("staff") ? params.get("staff") : (hasQuery ? "" : "น้ำทิพย์"),
+      customer: params.has("customer") ? params.get("customer") : (hasQuery ? "" : "ลูกค้าทั่วไป"),
+      items: params.has("items")
+        ? params.get("items")
+        : (hasQuery ? "" : "ปุ๋ยอินทรีย์สูตร 1|2|350;เมล็ดพันธุ์ข้าวโพด|1|280"),
+      paid: params.has("paid") ? parseFloat(params.get("paid")) : (hasQuery ? 0 : 1000),
+      qrUrl: params.get("qrUrl") || "",
+      qrText: params.get("qrText") || ""
+    };
+
+    const fmt = (num) =>
+      (Number.isFinite(num) ? num : 0).toLocaleString("th-TH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + " บาท";
+
+    const statusEl = document.getElementById("status-badge");
+    if (data.status) {
+      statusEl.style.display = "inline-block";
+      statusEl.textContent = "สถานะ: " + data.status;
+    } else {
+      statusEl.style.display = "none";
+    }
+
+    const meta = [
+      ["เลขที่:", data.docNo],
+      ["วันที่:", data.docDate],
+      ["สาขา:", data.branch],
+      ["พนักงาน:", data.staff],
+      ["ลูกค้า:", data.customer]
+    ];
+
+    const metaEl = document.getElementById("meta-section");
+    meta.forEach(([label, val]) => {
+      if (val) {
+        metaEl.innerHTML += `<div class="row"><span>${label}</span><span class="row-val">${val}</span></div>`;
+      }
+    });
+
+    const itemsEl = document.getElementById("items-section");
+    let total = 0;
+
+    if (data.items) {
+      data.items.split(";").forEach((part) => {
+        const [name, qtyRaw, priceRaw] = part.split("|");
+        if (!name) return;
+        const qty = parseFloat(qtyRaw) || 0;
+        const price = parseFloat(priceRaw) || 0;
+        const sum = qty * price;
+        total += sum;
+
+        itemsEl.innerHTML += `
+          <div class="item">
+            <div class="item-name">${name}</div>
+            <div class="item-detail">
+              <span>${qty} x ${price.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
+              <span>${sum.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    document.getElementById("total-amount").textContent = fmt(total);
+
+    const paidVal = Number.isFinite(data.paid) ? data.paid : 0;
+    document.getElementById("paid-amount").textContent = fmt(paidVal);
+
+    const diff = paidVal - total;
+    const balanceLabel = document.getElementById("balance-label");
+    const balanceAmount = document.getElementById("balance-amount");
+
+    if (diff >= 0) {
+      balanceLabel.textContent = "เงินทอน:";
+      balanceAmount.textContent = fmt(diff);
+    } else {
+      balanceLabel.textContent = "ยอดค้างชำระ:";
+      balanceAmount.textContent = fmt(Math.abs(diff));
+    }
+
+    const qrSection = document.getElementById("qr-section");
+    const qrImg = document.getElementById("qr-image");
+    const qrCaption = document.getElementById("qr-caption");
+
+    if (data.qrUrl) {
+      qrSection.style.display = "block";
+      qrImg.src = data.qrUrl;
+      qrCaption.textContent = data.qrText || "";
+    } else if (data.qrText) {
+      qrSection.style.display = "block";
+      qrImg.src = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=" + encodeURIComponent(data.qrText);
+      qrCaption.textContent = data.qrText;
+    } else if (!hasQuery) {
+      qrSection.style.display = "block";
+      qrImg.src = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=" + encodeURIComponent("BMPSMARTFARM-DEMO");
+      qrCaption.textContent = "ตัวอย่าง QR Code";
+    } else {
+      qrSection.style.display = "none";
+    }
+  </script>
+</body>
+</html>
